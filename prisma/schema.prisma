@@ -159,3 +159,32 @@ model InventoryLog {
   @@index([productId, createdAt])
   @@index([createdAt])
 }
+
+model PaymentConfig {
+  id            String  @id @default("default")
+  enabled       Boolean @default(false)
+  paymentMethod String  @default("WECHAT")
+  qrcodePath    String?
+  suspendReason String?
+  version       Int     @default(1)
+
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+}
+
+model PaymentOperationLog {
+  id           String  @id @default(uuid())
+  action       String
+  operatorId   String
+  operatorName String?
+  reason       String?
+
+  beforeData Json?
+  afterData  Json?
+
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([operatorId])
+}

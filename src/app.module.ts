@@ -1,17 +1,29 @@
 import { AdminModule } from "./admin/admin.module";
+
 import { MiddlewareConsumer, Module, NestModule } from "@nestjs/common";
 
 import { APP_GUARD } from "@nestjs/core";
 
 import { AuthModule } from "./auth/auth.module";
+
 import { AccessTokenGuard } from "./auth/guards/access-token.guard";
+
 import { CrudSampleModule } from "./crud-sample/crud-sample.module";
+
 import { HealthModule } from "./health/health.module";
+
 import { LoggerMiddleware } from "./middleware/logger.middleware";
+
 import { PrismaModule } from "./prisma/prisma.module";
+
 import { UserModule } from "./user/user.module";
+
 import { ProductModule } from "./product/product.module";
+
 import { OrderModule } from "@src/order/order.module";
+
+import { PaymentModule } from "@src/payment/payment.module";
+
 @Module({
     imports: [
         AdminModule,
@@ -22,6 +34,7 @@ import { OrderModule } from "@src/order/order.module";
         UserModule,
         ProductModule,
         OrderModule,
+        PaymentModule,
     ],
 
     providers: [

@@ -16,6 +16,7 @@ import {
     Delete,
     Header,
 } from "@nestjs/common";
+import { PaymentService } from "@src/payment/payment.service";
 import type { Express } from "express";
 import {
     ApiTags,
@@ -29,7 +30,8 @@ import { FileInterceptor } from "@nestjs/platform-express";
 
 import { ZodResponse, ZodValidationPipe } from "nestjs-zod";
 
-import { mkdir, writeFile, unlink, readFile } from "node:fs/promises";
+import { mkdir, writeFile, unlink } from "node:fs/promises";
+
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 
@@ -58,7 +60,10 @@ interface AuthRequest {
 @ApiBearerAuth()
 @Controller("orders")
 export class OrderController {
-    constructor(private readonly orderService: OrderService) {}
+    constructor(
+        private readonly orderService: OrderService,
+        private readonly paymentService: PaymentService,
+    ) {}
 
     private getUserId(req: AuthRequest): string {
         if (!req.user?.id) {
@@ -67,6 +72,15 @@ export class OrderController {
 
         return req.user.id;
     }
+    // ======================================
+    // 获取订单支付二维码
+    // ======================================
+    @Header("Cache-Control", "private, no-store")
+    @Get(":id/payment-qrcode")
+    @ApiOperation({
+        summary: "获取订单支付二维码",
+    })
+
     // ======================================
     // 获取订单支付二维码
     // ======================================
@@ -86,30 +100,19 @@ export class OrderController {
         // 验证订单归属
         const order = await this.orderService.getMyOrderDetail(userId, id);
 
-        // 仅未付款订单允许获取支付二维码
+        // 仅未付款订单允许获取二维码
         if (order.status !== "UNPAID") {
             throw new BadRequestException("当前订单状态不允许获取支付二维码");
         }
 
-        const filePath = join(
-            process.cwd(),
-            "private-uploads",
-            "payment",
-            "wechat.png",
-        );
-
-        let buffer: Buffer;
-
-        try {
-            buffer = await readFile(filePath);
-        } catch {
-            throw new BadRequestException("支付二维码暂不可用，请联系客服");
-        }
+        // 统一通过支付模块获取当前收款二维码
+        // 紧急停止后，这里将直接返回 HTTP 503
+        const payment = await this.paymentService.getActiveQrcode();
 
         return {
             success: true,
 
-            paymentMethod: "WECHAT",
+            paymentMethod: payment.paymentMethod,
 
             orderNo: order.orderNo,
 
@@ -117,9 +120,12 @@ export class OrderController {
 
             currency: order.currency,
 
-            qrcode: `data:image/png;base64,${buffer.toString("base64")}`,
+            version: payment.version,
+
+            qrcode: payment.qrcode,
         };
     }
+
     // 创建订单
     @Post()
     @HttpCode(HttpStatus.CREATED)
