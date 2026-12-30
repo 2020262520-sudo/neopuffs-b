@@ -106,6 +106,7 @@ model Order {
 
   items              OrderItem[]
   // 付款凭证
+  paymentMethod      PaymentMethod?
   paymentProofUrl    String?
   transactionNo      String?
   paymentSubmittedAt DateTime?
@@ -187,4 +188,21 @@ model PaymentOperationLog {
 
   @@index([createdAt])
   @@index([operatorId])
+}
+
+enum PaymentMethod {
+  WECHAT
+  ALIPAY
+}
+
+model PaymentChannel {
+  id            String        @id @default(uuid())
+  method        PaymentMethod @unique
+  enabled       Boolean       @default(false)
+  qrcodePath    String?
+  suspendReason String?
+  version       Int           @default(1)
+  updatedBy     String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
 }

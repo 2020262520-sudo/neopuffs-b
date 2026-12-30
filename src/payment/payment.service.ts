@@ -6,7 +6,7 @@ import {
     ForbiddenException,
 } from "@nestjs/common";
 
-import { Prisma, PaymentConfig } from "@prisma/client";
+import { Prisma, PaymentConfig, PaymentChannel, PaymentMethod } from "@prisma/client";
 import { PrismaService } from "@src/prisma/prisma.service";
 
 import { mkdir, writeFile, readFile, realpath, stat } from "node:fs/promises";
@@ -58,6 +58,86 @@ export class PaymentService {
     // ======================================
     // 校验管理员
     // ======================================
+
+
+    private parseMethod(method: unknown): PaymentMethod {
+        if (method !== "WECHAT" && method !== "ALIPAY") {
+            throw new BadRequestException("不支持的支付方式");
+        }
+
+        return method;
+    }
+
+    private async getChannel(method: PaymentMethod) {
+        return this.prisma.paymentChannel.upsert({
+            where: { method },
+            update: {},
+            create: {
+                method,
+                enabled: false,
+                suspendReason: DEFAULT_REASON,
+            },
+        });
+    }
+
+    private channelSnapshot(channel: PaymentChannel): Prisma.InputJsonObject {
+        return {
+            method: channel.method,
+            enabled: channel.enabled,
+            qrcodePath: channel.qrcodePath,
+            suspendReason: channel.suspendReason,
+            version: channel.version,
+            updatedBy: channel.updatedBy,
+            updatedAt: channel.updatedAt.toISOString(),
+        };
+    }
+
+    private async updateChannel(
+        operatorId: string,
+        action: PaymentAction,
+        before: PaymentChannel,
+        data: Prisma.PaymentChannelUpdateManyMutationInput,
+        reason?: string,
+    ) {
+        const operator = await this.getOperator(operatorId);
+
+        return this.prisma.$transaction(async (tx) => {
+            const result = await tx.paymentChannel.updateMany({
+                where: {
+                    id: before.id,
+                    version: before.version,
+                },
+                data: {
+                    ...data,
+                    version: { increment: 1 },
+                    updatedBy: operator.id,
+                },
+            });
+
+            if (result.count !== 1) {
+                throw new ConflictException(
+                    "支付渠道已发生变化，请刷新后重试",
+                );
+            }
+
+            const after = await tx.paymentChannel.findUniqueOrThrow({
+                where: { id: before.id },
+            });
+
+            await tx.paymentOperationLog.create({
+                data: {
+                    action,
+                    operatorId: operator.id,
+                    operatorName: operator.username,
+                    reason: reason ?? null,
+                    beforeData: this.channelSnapshot(before),
+                    afterData: this.channelSnapshot(after),
+                },
+            });
+
+            return after;
+        });
+    }
 
     private async getOperator(operatorId: string) {
         const operator = await this.prisma.user.findUnique({
@@ -238,38 +318,94 @@ export class PaymentService {
     // 管理端获取支付配置
     // ======================================
 
+
+    private async toAdminChannel(channel: PaymentChannel) {
+        let qrcode: string | null = null;
+
+        if (channel.qrcodePath) {
+            try {
+                qrcode = await this.readQrcode(channel.qrcodePath);
+            } catch {
+                qrcode = null;
+            }
+        }
+
+        return {
+            id: channel.id,
+            paymentMethod: channel.method,
+            enabled: channel.enabled,
+            hasQrcode: Boolean(qrcode),
+            qrcode,
+            suspendReason: channel.suspendReason,
+            version: channel.version,
+            updatedBy: channel.updatedBy,
+            updatedAt: channel.updatedAt,
+        };
+    }
+
     async getAdminConfig() {
         const config = await this.getConfig();
 
-        return this.toAdminConfig(config);
-    }
+        const channels = await Promise.all([
+            this.getChannel("WECHAT"),
+            this.getChannel("ALIPAY"),
+        ]);
 
-    // ======================================
-    // 商城获取支付状态
-    // ======================================
+        return {
+            ...(await this.toAdminConfig(config)),
+            globalEnabled: config.enabled,
+            channels: await Promise.all(
+                channels.map((channel) => this.toAdminChannel(channel)),
+            ),
+        };
+    }
 
     async getPaymentStatus() {
         const config = await this.getConfig();
 
-        const enabled = config.enabled && Boolean(config.qrcodePath);
+        const channels = await Promise.all([
+            this.getChannel("WECHAT"),
+            this.getChannel("ALIPAY"),
+        ]);
+
+        const items = channels.map((channel) => {
+            const enabled =
+                config.enabled &&
+                channel.enabled &&
+                Boolean(channel.qrcodePath);
+
+            return {
+                paymentMethod: channel.method,
+                enabled,
+                version: channel.version,
+                suspendReason: enabled
+                    ? null
+                    : !config.enabled
+                        ? config.suspendReason || DEFAULT_REASON
+                        : channel.suspendReason || DEFAULT_REASON,
+                updatedAt: channel.updatedAt,
+            };
+        });
 
         return {
-            enabled,
-            paymentMethod: config.paymentMethod,
-            suspendReason: enabled
+            enabled: items.some((item) => item.enabled),
+            globalEnabled: config.enabled,
+            globalVersion: config.version,
+            version: config.version,
+            paymentMethod: "WECHAT",
+            suspendReason: config.enabled
                 ? null
                 : config.suspendReason || DEFAULT_REASON,
-            version: config.version,
             updatedAt: config.updatedAt,
+            channels: items,
         };
     }
 
-    // ======================================
-    // 上传或更换收款二维码
-    // 更换后自动保持停止收款状态
-    // ======================================
-
-    async uploadQrcode(operatorId: string, file: Express.Multer.File) {
+    async uploadQrcode(
+        operatorId: string,
+        file: Express.Multer.File,
+        rawMethod: unknown = "WECHAT",
+    ) {
         await this.getOperator(operatorId);
 
         if (!file?.buffer?.length) {
@@ -280,7 +416,8 @@ export class PaymentService {
             throw new BadRequestException("二维码图片不能超过 2MB");
         }
 
-        const before = await this.getConfig();
+        const method = this.parseMethod(rawMethod);
+        const before = await this.getChannel(method);
 
         if (before.enabled) {
             throw new ConflictException("请先停止收款，再更换二维码");
@@ -340,7 +477,7 @@ export class PaymentService {
 
         // 不覆盖旧文件，保留二维码变更记录。
         // 如果数据库更新失败，未引用文件由后续清理任务处理。
-        const after = await this.updateConfig(
+        const after = await this.updateChannel(
             operatorId,
             "UPDATE_QRCODE",
             before,
@@ -349,10 +486,10 @@ export class PaymentService {
                 enabled: false,
                 suspendReason: "收款二维码已更新，等待管理员确认",
             },
-            "更换微信收款二维码",
+            `更换${method === "WECHAT" ? "微信" : "支付宝"}收款二维码`,
         );
 
-        return this.toAdminConfig(after);
+        return this.toAdminChannel(after);
     }
 
     // ======================================
@@ -366,7 +503,7 @@ export class PaymentService {
             const before = await this.getConfig();
 
             try {
-                const after = await this.updateConfig(
+                await this.updateConfig(
                     operatorId,
                     "STOP_PAYMENT",
                     before,
@@ -377,7 +514,7 @@ export class PaymentService {
                     reason,
                 );
 
-                return this.toAdminConfig(after);
+                return this.getAdminConfig();
             } catch (error) {
                 if (!(error instanceof ConflictException) || attempt === 4) {
                     throw error;
@@ -392,17 +529,38 @@ export class PaymentService {
     // 恢复收款
     // ======================================
 
+
     async resumePayment(operatorId: string, version: number) {
         const before = await this.getConfig();
 
         if (before.version !== version) {
-            throw new ConflictException("支付配置已发生变化，请刷新后重新确认");
+            throw new ConflictException(
+                "支付配置已发生变化，请刷新后重新确认",
+            );
         }
 
-        // 恢复前必须确认二维码文件存在
-        await this.readQrcode(before.qrcodePath);
+        const channels = await this.prisma.paymentChannel.findMany({
+            where: { enabled: true },
+        });
 
-        const after = await this.updateConfig(
+        let available = false;
+
+        for (const channel of channels) {
+            try {
+                await this.readQrcode(channel.qrcodePath);
+                available = true;
+            } catch {
+                // 不可用渠道不计入恢复条件
+            }
+        }
+
+        if (!available) {
+            throw new BadRequestException(
+                "请至少启用一个已配置有效二维码的支付渠道",
+            );
+        }
+
+        await this.updateConfig(
             operatorId,
             "RESUME_PAYMENT",
             before,
@@ -410,44 +568,119 @@ export class PaymentService {
                 enabled: true,
                 suspendReason: null,
             },
-            "管理员确认恢复收款",
+            "管理员解除全局支付暂停",
         );
 
-        return this.toAdminConfig(after);
+        return this.getAdminConfig();
     }
 
-    // ======================================
-    // 商城获取有效收款二维码
-    // ======================================
+    async stopChannel(
+        operatorId: string,
+        rawMethod: unknown,
+        reason: string,
+    ) {
+        const method = this.parseMethod(rawMethod);
 
-    async getActiveQrcode() {
-        const config = await this.getConfig();
+        for (let attempt = 0; attempt < 5; attempt++) {
+            const before = await this.getChannel(method);
 
-        if (!config.enabled) {
-            throw new ServiceUnavailableException({
-                code: "PAYMENT_DISABLED",
-                message: config.suspendReason || DEFAULT_REASON,
-            });
+            try {
+                const after = await this.updateChannel(
+                    operatorId,
+                    "STOP_PAYMENT",
+                    before,
+                    {
+                        enabled: false,
+                        suspendReason: reason,
+                    },
+                    reason,
+                );
+
+                return this.toAdminChannel(after);
+            } catch (error) {
+                if (
+                    !(error instanceof ConflictException) ||
+                    attempt === 4
+                ) {
+                    throw error;
+                }
+            }
         }
 
-        const qrcode = await this.readQrcode(config.qrcodePath);
+        throw new ConflictException("停用渠道失败，请重试");
+    }
 
-        // 文件读取期间可能发生紧急停止或二维码变更。
-        // 返回前再次检查数据库。
-        const latest = await this.prisma.paymentConfig.findUnique({
-            where: {
-                id: CONFIG_ID,
+    async resumeChannel(
+        operatorId: string,
+        rawMethod: unknown,
+        version: number,
+    ) {
+        const method = this.parseMethod(rawMethod);
+        const before = await this.getChannel(method);
+
+        if (before.version !== version) {
+            throw new ConflictException(
+                "支付渠道已更新，请刷新后重新确认",
+            );
+        }
+
+        await this.readQrcode(before.qrcodePath);
+
+        const after = await this.updateChannel(
+            operatorId,
+            "RESUME_PAYMENT",
+            before,
+            {
+                enabled: true,
+                suspendReason: null,
             },
-        });
+            "管理员启用支付渠道",
+        );
 
-        if (!latest?.enabled) {
+        return this.toAdminChannel(after);
+    }
+
+    async getActiveQrcode(rawMethod: unknown = "WECHAT") {
+        const method = this.parseMethod(rawMethod);
+
+        const config = await this.getConfig();
+        const channel = await this.getChannel(method);
+
+        if (!config.enabled || !channel.enabled) {
             throw new ServiceUnavailableException({
                 code: "PAYMENT_DISABLED",
-                message: latest?.suspendReason || DEFAULT_REASON,
+                message: !config.enabled
+                    ? config.suspendReason || DEFAULT_REASON
+                    : channel.suspendReason || DEFAULT_REASON,
             });
         }
 
-        if (latest.version !== config.version) {
+        const qrcode = await this.readQrcode(channel.qrcodePath);
+
+        const [latestConfig, latestChannel] =
+            await this.prisma.$transaction([
+                this.prisma.paymentConfig.findUnique({
+                    where: { id: CONFIG_ID },
+                }),
+                this.prisma.paymentChannel.findUnique({
+                    where: { method },
+                }),
+            ], {
+                isolationLevel:
+                    Prisma.TransactionIsolationLevel.RepeatableRead,
+            });
+
+        if (!latestConfig?.enabled || !latestChannel?.enabled) {
+            throw new ServiceUnavailableException({
+                code: "PAYMENT_DISABLED",
+                message: DEFAULT_REASON,
+            });
+        }
+
+        if (
+            latestConfig.version !== config.version ||
+            latestChannel.version !== channel.version
+        ) {
             throw new ServiceUnavailableException({
                 code: "PAYMENT_CONFIG_CHANGED",
                 message: "支付配置已更新，请重新获取二维码",
@@ -455,15 +688,12 @@ export class PaymentService {
         }
 
         return {
-            paymentMethod: config.paymentMethod,
-            version: config.version,
+            paymentMethod: method,
+            version: channel.version,
+            globalVersion: config.version,
             qrcode,
         };
     }
-
-    // ======================================
-    // 支付操作日志
-    // ======================================
 
     async getLogs(query: PaymentLogQueryDto) {
         const { page, limit } = query;

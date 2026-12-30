@@ -1,5 +1,6 @@
 import {
     Controller,
+    Param,
     Get,
     Post,
     Put,
@@ -191,6 +192,65 @@ export class PaymentAdminController {
     // ======================================
     // 支付操作日志
     // ======================================
+
+
+    @Put("channels/:method/qrcode")
+    @Header("Cache-Control", "private, no-store")
+    @ApiConsumes("multipart/form-data")
+    @UseInterceptors(
+        FileInterceptor("qrcode", {
+            limits: {
+                fileSize: 2 * 1024 * 1024,
+                files: 1,
+                fields: 0,
+            },
+        }),
+    )
+    async uploadChannelQrcode(
+        @Req() req: AuthRequest,
+        @Param("method") method: string,
+        @UploadedFile() file: Express.Multer.File,
+    ) {
+        return this.paymentService.uploadQrcode(
+            this.getUserId(req),
+            file,
+            method,
+        );
+    }
+
+    @Post("channels/:method/stop")
+    @HttpCode(HttpStatus.OK)
+    @Header("Cache-Control", "private, no-store")
+    async stopChannel(
+        @Req() req: AuthRequest,
+        @Param("method") method: string,
+        @Body() raw: unknown,
+    ) {
+        const dto = parse(StopPaymentSchema, raw);
+
+        return this.paymentService.stopChannel(
+            this.getUserId(req),
+            method,
+            dto.reason,
+        );
+    }
+
+    @Post("channels/:method/resume")
+    @HttpCode(HttpStatus.OK)
+    @Header("Cache-Control", "private, no-store")
+    async resumeChannel(
+        @Req() req: AuthRequest,
+        @Param("method") method: string,
+        @Body() raw: unknown,
+    ) {
+        const dto = parse(ResumePaymentSchema, raw);
+
+        return this.paymentService.resumeChannel(
+            this.getUserId(req),
+            method,
+            dto.version,
+        );
+    }
 
     @Get("logs")
     @Header("Cache-Control", "private, no-store")

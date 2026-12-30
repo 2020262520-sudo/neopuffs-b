@@ -75,53 +75,45 @@ export class OrderController {
     // ======================================
     // 获取订单支付二维码
     // ======================================
-    @Header("Cache-Control", "private, no-store")
-    @Get(":id/payment-qrcode")
-    @ApiOperation({
-        summary: "获取订单支付二维码",
-    })
 
-    // ======================================
-    // 获取订单支付二维码
-    // ======================================
     @Header("Cache-Control", "private, no-store")
     @Get(":id/payment-qrcode")
     @ApiOperation({
-        summary: "获取订单支付二维码",
+        summary: "获取指定支付渠道的订单二维码",
     })
     async getPaymentQrcode(
         @Req() req: AuthRequest,
 
         @Param("id", new ParseUUIDPipe())
         id: string,
+
+        @Query("method")
+        method: string = "WECHAT",
     ) {
         const userId = this.getUserId(req);
 
-        // 验证订单归属
-        const order = await this.orderService.getMyOrderDetail(userId, id);
+        const order = await this.orderService.getMyOrderDetail(
+            userId,
+            id,
+        );
 
-        // 仅未付款订单允许获取二维码
         if (order.status !== "UNPAID") {
-            throw new BadRequestException("当前订单状态不允许获取支付二维码");
+            throw new BadRequestException(
+                "当前订单状态不允许获取支付二维码",
+            );
         }
 
-        // 统一通过支付模块获取当前收款二维码
-        // 紧急停止后，这里将直接返回 HTTP 503
-        const payment = await this.paymentService.getActiveQrcode();
+        const payment =
+            await this.paymentService.getActiveQrcode(method);
 
         return {
             success: true,
-
             paymentMethod: payment.paymentMethod,
-
             orderNo: order.orderNo,
-
             payableAmount: order.payableAmount,
-
             currency: order.currency,
-
             version: payment.version,
-
+            globalVersion: payment.globalVersion,
             qrcode: payment.qrcode,
         };
     }
