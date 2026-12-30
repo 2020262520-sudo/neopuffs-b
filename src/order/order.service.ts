@@ -612,11 +612,11 @@ export class OrderService {
     }
 
     // 提交凭证
+    // 提交付款凭证及收货信息
     async submitPaymentProof(
         userId: string,
         orderId: string,
         paymentProofUrl: string,
-        transactionNo: string,
         receiver: {
             receiverName: string;
             receiverPhone: string;
@@ -634,7 +634,7 @@ export class OrderService {
             data: {
                 // 付款凭证
                 paymentProofUrl,
-                transactionNo,
+                transactionNo: null,
                 paymentSubmittedAt: new Date(),
 
                 // 收货信息

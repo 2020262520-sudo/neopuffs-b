@@ -210,7 +210,6 @@ export class OrderController {
             type: "object",
             required: [
                 "paymentProof",
-                "transactionNo",
                 "receiverName",
                 "receiverPhone",
                 "receiverAddress",
@@ -220,10 +219,7 @@ export class OrderController {
                     type: "string",
                     format: "binary",
                 },
-                transactionNo: {
-                    type: "string",
-                    description: "支付平台交易流水号",
-                },
+
                 receiverName: {
                     type: "string",
                     description: "收货人姓名",
@@ -261,9 +257,6 @@ export class OrderController {
 
         @UploadedFile()
         file: Express.Multer.File,
-
-        @Body("transactionNo")
-        transactionNo: string,
 
         @Body("receiverName")
         receiverName: string,
@@ -306,13 +299,6 @@ export class OrderController {
             (typeof remark !== "string" || remark.length > 200)
         ) {
             throw new BadRequestException("订单备注不能超过200字");
-        }
-        if (
-            typeof transactionNo !== "string" ||
-            !transactionNo.trim() ||
-            transactionNo.trim().length > 200
-        ) {
-            throw new BadRequestException("请输入有效的支付平台订单号");
         }
 
         if (!file?.buffer?.length) {
@@ -383,7 +369,6 @@ export class OrderController {
                 userId,
                 id,
                 paymentProofUrl,
-                transactionNo.trim(),
                 {
                     receiverName: receiverName.trim(),
                     receiverPhone: receiverPhone.trim(),
