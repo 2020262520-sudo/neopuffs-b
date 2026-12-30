@@ -171,11 +171,55 @@ export class OrderService {
                     throw new BadRequestException("商品价格异常");
                 }
 
-                // 第一版仅支持基础商品价格。
-                // 规格、口味及优惠规则尚未接入，
-                // 不接受未经验证的口味参数。
-                if (item.flavor) {
-                    throw new BadRequestException("当前暂不支持选择口味下单");
+                // 获取商品配置中的合法口味
+                const flavors = Array.isArray(product.flavor)
+                    ? product.flavor.flatMap((entry) => {
+                        if (
+                            !entry ||
+                            typeof entry !== "object" ||
+                            Array.isArray(entry) ||
+                            typeof entry.name !== "string" ||
+                            !entry.name.trim()
+                        ) {
+                            return [];
+                        }
+
+                        return [{
+                            name: entry.name.trim(),
+                            enabled: entry.state !== false,
+                        }];
+                    })
+                    : [];
+
+                const requestedFlavor = item.flavor?.trim() || "";
+
+                let selectedFlavor: string | null = null;
+
+                // 有口味配置的商品必须选择口味
+                if (flavors.length > 0) {
+                    if (!requestedFlavor) {
+                        throw new BadRequestException(
+                            `请选择商品「${product.title}」的口味`,
+                        );
+                    }
+
+                    const matched = flavors.find(
+                        (entry) => entry.name === requestedFlavor,
+                    );
+
+                    if (!matched || !matched.enabled) {
+                        throw new BadRequestException(
+                            `商品「${product.title}」的口味「${requestedFlavor}」不存在或已停用`,
+                        );
+                    }
+
+                    // 保存数据库中的正式口味名称
+                    selectedFlavor = matched.name;
+
+                } else if (requestedFlavor) {
+                    throw new BadRequestException(
+                        `商品「${product.title}」不支持该口味`,
+                    );
                 }
 
                 // 从数据库获取价格
@@ -195,7 +239,7 @@ export class OrderService {
 
                     productImage: product.srcUrl,
 
-                    flavor: null,
+                    flavor: selectedFlavor,
 
                     unitPrice,
 
