@@ -1,0 +1,13 @@
+import "dotenv/config";
+
+export const {
+    PORT,
+    PORT_DATABASE,
+    PG_USER,
+    PG_PASSWORD,
+    PG_DATABASE_NAME,
+    JWT_ACCESS_TOKEN_SECRET,
+    JWT_REFRESH_TOKEN_SECRET,
+    JWT_FORGOT_PASSWORD_SECRET,
+    DATABASE_URL,
+} = process.env;

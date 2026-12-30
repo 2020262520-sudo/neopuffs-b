@@ -1,0 +1,33 @@
+services:
+  db:
+    image: postgres:16
+    restart: always
+    environment:
+      - POSTGRES_USER=${PG_USER}
+      - POSTGRES_PASSWORD=${PG_PASSWORD}
+      - POSTGRES_DB=${PG_DATABASE_NAME}
+    ports:
+      - "${PORT_DATABASE}:5432"
+    volumes:
+      - db:/var/lib/postgresql/data
+  api:
+    build:
+      context: .
+    container_name: nest-bp
+    image: nest-bp
+    env_file:
+      - .env
+    ports:
+      - ${PORT}:${PORT}
+      - "5555:5555"
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+    depends_on:
+      - db
+    volumes:
+      - ".:/src/"
+      - "./node_modules:/src/node_modules/"
+      - "./private-uploads:/src/private-uploads"
+volumes:
+  db:
+    driver: local
