@@ -57,6 +57,12 @@ export const OrderResponseSchema = z.object({
 
     shippingCompany: z.string().nullable(),
 
+    dispatchWarehouse: z.string().nullable().optional(),
+
+    dispatchSubmittedAt: z.string().nullable().optional(),
+
+    dispatchSubmittedBy: z.string().nullable().optional(),
+
     remark: z.string().nullable(),
 
     paidAt: z.string().nullable(),

@@ -1,3 +1,4 @@
+import { DispatchOrderRequestDto } from "./dto/request/dispatch-order.request";
 import {
     Injectable,
     NotFoundException,
@@ -56,6 +57,9 @@ export class OrderService {
     private serializeOrder(order: OrderWithItems): OrderResponseDto {
         return {
             ...order,
+
+            dispatchSubmittedAt:
+                order.dispatchSubmittedAt?.toISOString() ?? null,
 
             totalAmount: order.totalAmount.toFixed(2),
 
@@ -356,6 +360,18 @@ export class OrderService {
     // 用户查询自己的订单
     // ======================================
 
+    private hideDispatchInfo(
+        order: OrderResponseDto,
+    ): OrderResponseDto {
+        const result = { ...order };
+
+        delete result.dispatchWarehouse;
+        delete result.dispatchSubmittedAt;
+        delete result.dispatchSubmittedBy;
+
+        return result;
+    }
+
     async getMyOrders(
         userId: string,
         query: QueryOrderRequestDto,
@@ -369,7 +385,14 @@ export class OrderService {
             where.status = query.status;
         }
 
-        return this.queryOrders(where, query);
+        const result = await this.queryOrders(where, query);
+
+        return {
+            ...result,
+            items: result.items.map(
+                order => this.hideDispatchInfo(order),
+            ),
+        };
     }
 
     // ======================================
@@ -454,7 +477,7 @@ export class OrderService {
             throw new NotFoundException("订单不存在");
         }
 
-        return this.serializeOrder(order);
+        return this.hideDispatchInfo(this.serializeOrder(order));
     }
 
     // ======================================
@@ -580,6 +603,51 @@ export class OrderService {
             where.status = query.status;
         }
 
+        const keyword = query.keyword?.trim();
+
+        if (keyword) {
+            where.OR = [
+                {
+                    orderNo: {
+                        contains: keyword,
+                        mode: "insensitive",
+                    },
+                },
+                {
+                    receiverName: {
+                        contains: keyword,
+                        mode: "insensitive",
+                    },
+                },
+                {
+                    receiverPhone: {
+                        contains: keyword,
+                    },
+                },
+                {
+                    trackingNo: {
+                        contains: keyword,
+                        mode: "insensitive",
+                    },
+                },
+                {
+                    dispatchWarehouse: {
+                        contains: keyword,
+                        mode: "insensitive",
+                    },
+                },
+            ];
+        }
+
+        if (query.dispatchStatus) {
+            where.status = OrderStatus.PENDING;
+
+            where.dispatchSubmittedAt =
+                query.dispatchStatus === "SUBMITTED"
+                    ? { not: null }
+                    : null;
+        }
+
         return this.queryOrders(where, query);
     }
 
@@ -630,6 +698,54 @@ export class OrderService {
     // 管理员发货
     // PENDING -> SHIPPING
     // ======================================
+
+    // 提交代发，订单仍然保持待发货
+    async submitDispatch(
+        adminId: string,
+        orderId: string,
+        dto: DispatchOrderRequestDto,
+    ): Promise<OrderResponseDto> {
+        await this.assertAdmin(adminId);
+
+        const warehouse = dto.warehouse.trim();
+
+        if (!warehouse || warehouse.length > 100) {
+            throw new BadRequestException("请输入有效的代发仓库");
+        }
+
+        const order = await this.prisma.$transaction(async (tx) => {
+            const updated = await tx.order.updateMany({
+                where: {
+                    id: orderId,
+                    status: OrderStatus.PENDING,
+                    deletedAt: null,
+                    dispatchSubmittedAt: null,
+                },
+                data: {
+                    dispatchWarehouse: warehouse,
+                    dispatchSubmittedAt: new Date(),
+                    dispatchSubmittedBy: adminId,
+                },
+            });
+
+            if (updated.count !== 1) {
+                throw new ConflictException(
+                    "订单已提交代发或当前状态不允许提交",
+                );
+            }
+
+            return tx.order.findUniqueOrThrow({
+                where: {
+                    id: orderId,
+                },
+                include: {
+                    items: true,
+                },
+            });
+        });
+
+        return this.serializeOrder(order);
+    }
 
     async shipOrder(
         adminId: string,

@@ -92,6 +92,11 @@ model Order {
   trackingNo      String?
   shippingCompany String?
 
+  // 代发出单信息
+  dispatchWarehouse   String?
+  dispatchSubmittedAt DateTime?
+  dispatchSubmittedBy String?
+
   // 订单备注
   remark String?
 

@@ -1,3 +1,4 @@
+import { DispatchOrderRequestDto } from "./dto/request/dispatch-order.request";
 import {
     Controller,
     Get,
@@ -126,4 +127,31 @@ export class OrderAdminController {
     ) {
         return this.orderService.shipOrder(this.getAdminId(req), id, dto);
     }
+
+    // 提交代发仓库
+    @Post(":id/dispatch")
+    @HttpCode(HttpStatus.OK)
+    @ApiOperation({
+        summary: "管理员提交代发仓库出单",
+    })
+    @ZodResponse({
+        status: 200,
+        type: OrderResponseDto,
+    })
+    submitDispatch(
+        @Req() req: AuthRequest,
+
+        @Param("id", new ParseUUIDPipe())
+        id: string,
+
+        @Body(new ZodValidationPipe())
+        dto: DispatchOrderRequestDto,
+    ) {
+        return this.orderService.submitDispatch(
+            this.getAdminId(req),
+            id,
+            dto,
+        );
+    }
+
 }
