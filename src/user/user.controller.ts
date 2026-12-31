@@ -1,3 +1,6 @@
+import { Get, Patch, Req } from "@nestjs/common";
+import { createZodDto } from "nestjs-zod";
+import { z } from "zod";
 import { Body, Controller, Post, HttpCode, HttpStatus } from "@nestjs/common";
 
 import {
@@ -19,6 +22,22 @@ import { RegisterResponseDto } from "./dto/response/register.response";
 
 import { LoginRequestDto } from "./dto/request/login.request";
 import { LoginResponseDto } from "./dto/response/login.response";
+
+
+class UpdateUsernameDto extends createZodDto(
+    z.object({
+        username: z.string().trim().min(1).max(30),
+    }),
+) {}
+
+class ChangePasswordDto extends createZodDto(
+    z.object({
+        oldPassword: z.string().min(1).max(72)
+            .refine(v => Buffer.byteLength(v, "utf8") <= 72),
+        newPassword: z.string().min(8).max(72)
+            .refine(v => Buffer.byteLength(v, "utf8") <= 72),
+    }),
+) {}
 
 @ApiTags("User")
 @Controller("users")
@@ -78,4 +97,33 @@ export class UserController {
     ): Promise<LoginResponseDto> {
         return this.userService.login(dto);
     }
+
+    @Get("me")
+    getProfile(@Req() req: { user: { id: string } }) {
+        return this.userService.getProfile(req.user.id);
+    }
+
+    @Patch("me/username")
+    updateUsername(
+        @Req() req: { user: { id: string } },
+        @Body(new ZodValidationPipe()) dto: UpdateUsernameDto,
+    ) {
+        return this.userService.updateUsername(
+            req.user.id,
+            dto.username,
+        );
+    }
+
+    @Patch("me/password")
+    changePassword(
+        @Req() req: { user: { id: string } },
+        @Body(new ZodValidationPipe()) dto: ChangePasswordDto,
+    ) {
+        return this.userService.changePassword(
+            req.user.id,
+            dto.oldPassword,
+            dto.newPassword,
+        );
+    }
+
 }

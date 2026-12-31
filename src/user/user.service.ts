@@ -1,3 +1,4 @@
+import { BadRequestException } from "@nestjs/common";
 import {
     Injectable,
     ConflictException,
@@ -148,4 +149,87 @@ export class UserService {
             user: userInfo,
         };
     }
+
+    async getProfile(userId: string) {
+        const user = await this.prisma.user.findUnique({
+            where: { id: userId },
+            select: {
+                id: true,
+                username: true,
+                phone: true,
+                role: true,
+            },
+        });
+
+        if (!user) {
+            throw new UnauthorizedException("请重新登录");
+        }
+
+        return user;
+    }
+
+    async updateUsername(userId: string, username: string) {
+        await this.getProfile(userId);
+
+        try {
+            return await this.prisma.user.update({
+                where: { id: userId },
+                data: { username },
+                select: {
+                    id: true,
+                    username: true,
+                    phone: true,
+                    role: true,
+                },
+            });
+        } catch (error) {
+            if (
+                error instanceof Prisma.PrismaClientKnownRequestError &&
+                error.code === "P2002"
+            ) {
+                throw new ConflictException("该用户名已被使用");
+            }
+            throw error;
+        }
+    }
+
+    async changePassword(
+        userId: string,
+        oldPassword: string,
+        newPassword: string,
+    ) {
+        const user = await this.prisma.user.findUnique({
+            where: { id: userId },
+            select: { password: true },
+        });
+
+        if (!user) {
+            throw new UnauthorizedException("请重新登录");
+        }
+
+        if (!(await bcrypt.compare(oldPassword, user.password))) {
+            throw new BadRequestException("原密码错误");
+        }
+
+        if (await bcrypt.compare(newPassword, user.password)) {
+            throw new BadRequestException("新密码不能与原密码相同");
+        }
+
+        const password = await bcrypt.hash(newPassword, 10);
+
+        const result = await this.prisma.user.updateMany({
+            where: {
+                id: userId,
+                password: user.password,
+            },
+            data: { password },
+        });
+
+        if (result.count !== 1) {
+            throw new ConflictException("密码已发生变化，请重新登录");
+        }
+
+        return { message: "密码修改成功，请重新登录" };
+    }
+
 }
