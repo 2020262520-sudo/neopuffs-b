@@ -1,3 +1,4 @@
+import { queryLogistics } from "../logistics/logistics.service";
 import {
     Controller,
     Get,
@@ -415,4 +416,42 @@ export class OrderController {
     ) {
         return this.orderService.confirmOrder(this.getUserId(req), id);
     }
+
+    // 查询订单最新物流动态
+    @Header("Cache-Control", "private, no-store")
+    @Get(":id/logistics")
+    @ApiOperation({
+        summary: "查询订单最新物流动态",
+    })
+    async getOrderLogistics(
+        @Req() req: AuthRequest,
+
+        @Param("id", new ParseUUIDPipe())
+        id: string,
+    ) {
+        const order =
+            await this.orderService.getMyOrderDetail(
+                this.getUserId(req),
+                id,
+            );
+
+        if (
+            !order.trackingNo ||
+            !order.receiverPhone ||
+            !["SHIPPING", "COMPLETED"].includes(order.status)
+        ) {
+            return {
+                status: "empty",
+                latest: null,
+                queriedAt: new Date().toISOString(),
+                stale: false,
+            };
+        }
+
+        return queryLogistics(
+            order.trackingNo,
+            order.receiverPhone,
+        );
+    }
+
 }
