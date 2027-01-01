@@ -781,45 +781,117 @@ export class OrderService {
             receiverName: string;
             receiverPhone: string;
             receiverAddress: string;
+            receiverRegion?: string;
             remark?: string | null;
         },
     ) {
-        const result = await this.prisma.order.updateMany({
-            where: {
-                id: orderId,
-                userId,
-                deletedAt: null,
-                status: OrderStatus.UNPAID,
-            },
-            data: {
-                // 付款凭证
-                paymentProofUrl,
-                transactionNo: null,
-                paymentSubmittedAt: new Date(),
+        const region = receiver.receiverRegion?.trim() || "";
 
-                // 收货信息
-                receiverName: receiver.receiverName,
-                receiverPhone: receiver.receiverPhone,
-                receiverAddress: receiver.receiverAddress,
-                remark: receiver.remark ?? null,
+        const detail = region
+            ? receiver.receiverAddress.slice(region.length).trim()
+            : receiver.receiverAddress.trim();
 
-                // 等待人工核验
-                status: OrderStatus.TOBEVERIFIED,
-            },
-        });
+        for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+                return await this.prisma.$transaction(async tx => {
+                    const result = await tx.order.updateMany({
+                        where: {
+                            id: orderId,
+                            userId,
+                            deletedAt: null,
+                            status: OrderStatus.UNPAID,
+                        },
+                        data: {
+                            paymentProofUrl,
+                            transactionNo: null,
+                            paymentSubmittedAt: new Date(),
 
-        if (result.count !== 1) {
-            throw new BadRequestException(
-                "订单不存在或当前状态不允许提交付款凭证",
-            );
+                            receiverName: receiver.receiverName,
+                            receiverPhone: receiver.receiverPhone,
+                            receiverAddress: receiver.receiverAddress,
+                            remark: receiver.remark ?? null,
+
+                            status: OrderStatus.TOBEVERIFIED,
+                        },
+                    });
+
+                    if (result.count !== 1) {
+                        throw new BadRequestException(
+                            "订单不存在或当前状态不允许提交付款凭证",
+                        );
+                    }
+
+                    // 查找相同地址，避免重复保存
+                    const address = await tx.userAddress.findFirst({
+                        where: {
+                            userId,
+                            receiverName: receiver.receiverName,
+                            receiverPhone: receiver.receiverPhone,
+                            receiverRegion: region,
+                            receiverAddress: detail,
+                        },
+                    });
+
+                    // 取消之前的默认地址
+                    await tx.userAddress.updateMany({
+                        where: {
+                            userId,
+                            isDefault: true,
+                        },
+                        data: {
+                            isDefault: false,
+                        },
+                    });
+
+                    if (address) {
+                        // 已存在：直接设置为默认地址
+                        await tx.userAddress.update({
+                            where: {
+                                id: address.id,
+                            },
+                            data: {
+                                isDefault: true,
+                            },
+                        });
+                    } else {
+                        // 新地址：自动添加并设置为默认地址
+                        await tx.userAddress.create({
+                            data: {
+                                userId,
+                                receiverName: receiver.receiverName,
+                                receiverPhone: receiver.receiverPhone,
+                                receiverRegion: region,
+                                receiverAddress: detail,
+                                isDefault: true,
+                            },
+                        });
+                    }
+
+                    return {
+                        success: true,
+                        status: OrderStatus.TOBEVERIFIED,
+                        message: "付款凭证及收货信息提交成功，等待人工核验",
+                    };
+                }, {
+                    isolationLevel: "Serializable",
+                });
+            } catch (error) {
+                const code = (error as { code?: string })?.code;
+
+                if (
+                    attempt < 2 &&
+                    ["P2034", "P2002"].includes(code || "")
+                ) {
+                    continue;
+                }
+
+                throw error;
+            }
         }
 
-        return {
-            success: true,
-            status: OrderStatus.TOBEVERIFIED,
-            message: "付款凭证及收货信息提交成功，等待人工核验",
-        };
+        throw new BadRequestException("订单提交失败，请稍后重试");
     }
+
     async deleteOrder(userId: string, orderId: string) {
         const result = await this.prisma.order.updateMany({
             where: {

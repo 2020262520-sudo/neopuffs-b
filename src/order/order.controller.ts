@@ -260,6 +260,9 @@ export class OrderController {
         @Body("receiverAddress")
         receiverAddress: string,
 
+        @Body("receiverRegion")
+        receiverRegion?: string,
+
         @Body("remark")
         remark?: string,
     ) {
@@ -292,6 +295,22 @@ export class OrderController {
             (typeof remark !== "string" || remark.length > 200)
         ) {
             throw new BadRequestException("订单备注不能超过200字");
+        }
+
+        if (
+            receiverRegion !== undefined &&
+            (
+                typeof receiverRegion !== "string" ||
+                receiverRegion.trim().length > 100 ||
+                (
+                    receiverRegion.trim() &&
+                    !receiverAddress.trim().startsWith(
+                        receiverRegion.trim() + " "
+                    )
+                )
+            )
+        ) {
+            throw new BadRequestException("收货地区格式错误");
         }
 
         if (!file?.buffer?.length) {
@@ -366,6 +385,7 @@ export class OrderController {
                     receiverName: receiverName.trim(),
                     receiverPhone: receiverPhone.trim(),
                     receiverAddress: receiverAddress.trim(),
+                    receiverRegion: receiverRegion?.trim() || "",
                     remark: remark?.trim() || null,
                 },
             );
