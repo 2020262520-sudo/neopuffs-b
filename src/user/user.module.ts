@@ -1,3 +1,5 @@
+import { AddressController } from "./address.controller";
+import { AddressService } from "./address.service";
 import { Module } from "@nestjs/common";
 
 import { PrismaModule } from "@src/prisma/prisma.module";
@@ -9,9 +11,9 @@ import { UserService } from "./user.service";
 @Module({
     imports: [PrismaModule, AuthModule],
 
-    controllers: [UserController],
+    controllers: [UserController, AddressController],
 
-    providers: [UserService],
+    providers: [UserService, AddressService],
 
     exports: [UserService],
 })
