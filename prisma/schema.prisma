@@ -228,3 +228,31 @@ model UserAddress {
 
   @@index([userId])
 }
+
+model SiteConfig {
+  id            String   @id @default("default")
+  siteName      String   @default("NeoPuffOne")
+  noticeEnabled Boolean  @default(true)
+  noticeText    String   @default("当前国家限制 无法使用完整服务 请直接购买.")
+  updatedAt     DateTime @updatedAt
+}
+
+model SiteAsset {
+  key       String   @id
+  filename  String
+  width     Int
+  height    Int
+  size      Int
+  mimeType  String
+  updatedAt DateTime @updatedAt
+}
+
+model SiteConfigLog {
+  id         String   @id @default(uuid())
+  operatorId String
+  action     String
+  target     String
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+}

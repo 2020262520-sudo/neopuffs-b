@@ -1,3 +1,4 @@
+import { SiteConfigModule } from "./site-config/site-config.module";
 import { AdminModule } from "./admin/admin.module";
 
 import { MiddlewareConsumer, Module, NestModule } from "@nestjs/common";
@@ -35,6 +36,7 @@ import { PaymentModule } from "@src/payment/payment.module";
         ProductModule,
         OrderModule,
         PaymentModule,
+        SiteConfigModule,
     ],
 
     providers: [
