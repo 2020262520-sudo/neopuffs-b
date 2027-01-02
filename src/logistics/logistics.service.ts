@@ -22,8 +22,8 @@ const pending = new Map<
     Promise<LogisticsResult>
 >();
 
-const CACHE_TTL = 5 * 60 * 1000;
-const ERROR_TTL = 60 * 1000;
+const CACHE_TTL = 40 * 60 * 1000;
+const ERROR_TTL = 40 * 60 * 1000;
 const MAX_CACHE = 2000;
 
 function saveCache(
@@ -99,6 +99,7 @@ function parseTracks(payload: unknown) {
         const time = readString(value, [
             "time",
             "ftime",
+            "theLastTime",
             "acceptTime",
             "AcceptTime",
             "accept_time",
@@ -113,6 +114,7 @@ function parseTracks(payload: unknown) {
 
         const description = readString(value, [
             "context",
+            "theLastMessage",
             "description",
             "desc",
             "AcceptStation",
@@ -242,7 +244,24 @@ async function requestLogistics(
         throw new Error("物流服务查询失败");
     }
 
+    if (
+        isObject(payload) &&
+        payload.code !== undefined &&
+        String(payload.code) !== "1"
+    ) {
+        console.warn("[Logistics] 第三方业务查询失败", {
+            code: payload.code,
+        });
+
+        throw new Error("第三方物流查询失败");
+    }
+
     const tracks = parseTracks(payload);
+
+    console.info("[Logistics] 查询结果", {
+        code: isObject(payload) ? payload.code : undefined,
+        trackCount: tracks.length,
+    });
     const latest = tracks[0];
 
     return {
