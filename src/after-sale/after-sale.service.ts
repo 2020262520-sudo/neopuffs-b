@@ -1,3 +1,4 @@
+import type { EvidenceInput } from "./evidence";
 import {
     Injectable,
     BadRequestException,
@@ -29,6 +30,7 @@ export class AfterSaleService {
             where: { id: orderId, userId, deletedAt: null },
             include: {
                 afterSales: {
+                    include: { evidence: true },
                     orderBy: { createdAt: "desc" },
                 },
             },
@@ -66,7 +68,12 @@ export class AfterSaleService {
         orderId: string,
         reason: string,
         description: string,
+        evidence: EvidenceInput[],
     ) {
+        if (!evidence.length) {
+            throw new BadRequestException("必须上传售后凭证");
+        }
+
         return this.prisma.$transaction(async tx => {
             const now = new Date();
 
@@ -108,7 +115,11 @@ export class AfterSaleService {
                     orderId,
                     reason,
                     description,
+                    evidence: {
+                        create: evidence,
+                    },
                 },
+                include: { evidence: true },
             });
         });
     }
@@ -124,6 +135,7 @@ export class AfterSaleService {
                 take: limit,
                 orderBy: { createdAt: "desc" },
                 include: {
+                    evidence: true,
                     order: {
                         select: {
                             id: true,
@@ -207,5 +219,34 @@ export class AfterSaleService {
                 where: { id },
             });
         });
+    }
+
+    async getEvidence(
+        userId: string,
+        evidenceId: string,
+        admin = false,
+    ) {
+        if (admin) {
+            await this.assertAdmin(userId);
+        }
+
+        const evidence = await this.prisma.afterSaleEvidence.findFirst({
+            where: {
+                id: evidenceId,
+                ...(admin ? {} : {
+                    afterSale: {
+                        order: {
+                            userId,
+                        },
+                    },
+                }),
+            },
+        });
+
+        if (!evidence) {
+            throw new NotFoundException("凭证不存在");
+        }
+
+        return evidence;
     }
 }

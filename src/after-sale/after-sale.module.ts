@@ -5,6 +5,8 @@ import { AfterSaleService } from "./after-sale.service";
 import {
     AfterSaleController,
     AfterSaleAdminController,
+    AfterSaleEvidenceController,
+    AfterSaleEvidenceAdminController,
 } from "./after-sale.controller";
 
 @Module({
@@ -13,6 +15,8 @@ import {
     controllers: [
         AfterSaleController,
         AfterSaleAdminController,
+    AfterSaleEvidenceController,
+    AfterSaleEvidenceAdminController,
     ],
 })
 export class AfterSaleModule {}

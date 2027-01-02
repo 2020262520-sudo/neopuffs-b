@@ -270,18 +270,32 @@ enum AfterSaleStatus {
 }
 
 model AfterSale {
-  id          String          @id @default(uuid())
+  evidence    AfterSaleEvidence[]
+  id          String              @id @default(uuid())
   orderId     String
-  order       Order           @relation(fields: [orderId], references: [id])
+  order       Order               @relation(fields: [orderId], references: [id])
   reason      String
   description String
-  status      AfterSaleStatus @default(PENDING)
+  status      AfterSaleStatus     @default(PENDING)
   reply       String?
   handledBy   String?
   handledAt   DateTime?
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
 
   @@index([orderId, createdAt])
   @@index([status, createdAt])
+}
+
+model AfterSaleEvidence {
+  id           String    @id @default(uuid())
+  afterSaleId  String
+  afterSale    AfterSale @relation(fields: [afterSaleId], references: [id])
+  filename     String    @unique
+  originalName String
+  mimeType     String
+  size         Int
+  createdAt    DateTime  @default(now())
+
+  @@index([afterSaleId])
 }
