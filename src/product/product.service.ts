@@ -53,7 +53,7 @@ export class ProductService {
 
         if (title) {
             conditions.push({
-                title: { contains: title },
+                title: { contains: title, mode: "insensitive" },
             });
         }
 

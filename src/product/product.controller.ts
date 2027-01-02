@@ -62,6 +62,64 @@ export class ProductController {
     }
 
     // 商品详情：公开访问
+
+    // 商城商品目录：模糊搜索 + 品牌筛选 + 分页
+    @Get("catalog")
+    @IsPublic()
+    async catalog(
+        @Query("page") rawPage?: string,
+        @Query("limit") rawLimit?: string,
+        @Query("keyword") rawKeyword?: string,
+        @Query("brandId") brandId?: string,
+        @Query("state") state?: string,
+    ) {
+        const page = Number(rawPage ?? 1);
+        const limit = Number(rawLimit ?? 12);
+
+        if (
+            !Number.isSafeInteger(page) ||
+            page < 1 ||
+            page > 100000 ||
+            !Number.isInteger(limit) ||
+            limit < 1 ||
+            limit > 48
+        ) {
+            throw new BadRequestException("分页参数无效");
+        }
+
+        const keyword = (rawKeyword || "").trim();
+
+        const filter: Record<string, unknown> = {};
+
+        if (Array.from(keyword).length >= 2) {
+            filter.title = keyword.slice(0, 100);
+        }
+
+        if (brandId?.trim()) {
+            filter.brandId = brandId.trim();
+        }
+
+        if (state !== undefined && state !== "") {
+            filter.state = state;
+        }
+
+        const { data, total } =
+            await this.productService.findAll({
+                skip: (page - 1) * limit,
+                take: limit,
+                orderBy: { createdAt: "desc" },
+                filter,
+            });
+
+        return {
+            items: data,
+            total,
+            page,
+            limit,
+            totalPages: Math.ceil(total / limit),
+        };
+    }
+
     @Get(":id")
     @IsPublic()
     async findOne(@Param("id") id: string) {
