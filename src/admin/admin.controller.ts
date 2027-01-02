@@ -46,10 +46,12 @@ const pagination = z.object({
     limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 const productQuery = pagination.extend({
+    brandId: z.uuid().optional(),
     q: z.string().trim().max(255).default(""),
     low: z.enum(["true", "false"]).optional(),
 });
 const productSchema = z.object({
+    brandId: z.uuid().nullable().optional(),
     title: z.string().trim().min(2).max(255),
     description: z.string().trim().min(2).max(255),
     type: z.string().trim().min(2).max(255),
@@ -82,6 +84,29 @@ const adjustmentSchema = z.object({
 @Controller("admin")
 export class AdminController {
     constructor(private readonly prisma: PrismaService) {}
+
+    private async validateProductBrand(
+        brandId?: string | null,
+        currentBrandId?: string | null,
+    ) {
+        if (!brandId) return;
+
+        const brand = await this.prisma.brand.findUnique({
+            where: { id: brandId },
+            select: {
+                id: true,
+                enabled: true,
+            },
+        });
+
+        if (!brand) {
+            throw new BadRequestException("所选品牌不存在");
+        }
+
+        if (!brand.enabled && brandId !== currentBrandId) {
+            throw new BadRequestException("所选品牌已停用");
+        }
+    }
 
     private userId(req: AuthRequest) {
         if (!req.user?.id) throw new UnauthorizedException("请先登录");
@@ -247,8 +272,13 @@ export class AdminController {
     @Get("products")
     @Header("Cache-Control", "private, no-store")
     async products(@Query() raw: unknown) {
-        const { page, limit, q, low } = parse(productQuery, raw);
+        const { page, limit, q, low, brandId } =
+            parse(productQuery, raw);
         const where: Prisma.ProductWhereInput = {};
+
+        if (brandId) {
+            where.brandId = brandId;
+        }
         if (q)
             where.OR = [
                 { title: { contains: q, mode: "insensitive" } },
@@ -258,6 +288,9 @@ export class AdminController {
         const [items, total] = await this.prisma.$transaction([
             this.prisma.product.findMany({
                 where,
+                include: {
+                    brand: true,
+                },
                 skip: (page - 1) * limit,
                 take: limit,
                 orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
@@ -270,7 +303,18 @@ export class AdminController {
     @Post("products")
     async createProduct(@Body() raw: unknown) {
         const data = parse(productSchema, raw);
-        return this.prisma.product.create({ data: { ...data, stock: 0 } });
+
+        await this.validateProductBrand(data.brandId);
+
+        return this.prisma.product.create({
+            data: {
+                ...data,
+                stock: 0,
+            },
+            include: {
+                brand: true,
+            },
+        });
     }
 
     @Put("products/:id")
@@ -279,12 +323,35 @@ export class AdminController {
         @Body() raw: unknown,
     ) {
         const data = parse(productSchema, raw);
+
+        const current = await this.prisma.product.findUnique({
+            where: { id },
+            select: {
+                id: true,
+                brandId: true,
+            },
+        });
+
+        if (!current) {
+            throw new NotFoundException("商品不存在");
+        }
+
+        await this.validateProductBrand(
+            data.brandId,
+            current.brandId,
+        );
+
         const result = await this.prisma.product.updateMany({
             where: { id },
             data,
         });
         if (result.count !== 1) throw new NotFoundException("商品不存在");
-        return this.prisma.product.findUniqueOrThrow({ where: { id } });
+        return this.prisma.product.findUniqueOrThrow({
+            where: { id },
+            include: {
+                brand: true,
+            },
+        });
     }
 
     @Post("inventory/:id/adjust")

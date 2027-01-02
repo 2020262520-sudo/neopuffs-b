@@ -1,3 +1,4 @@
+import { BrandModule } from "./brand/brand.module";
 import { AfterSaleModule } from "./after-sale/after-sale.module";
 import { SiteConfigModule } from "./site-config/site-config.module";
 import { AdminModule } from "./admin/admin.module";
@@ -35,6 +36,7 @@ import { PaymentModule } from "@src/payment/payment.module";
         CrudSampleModule,
         UserModule,
         ProductModule,
+        BrandModule,
         OrderModule,
         AfterSaleModule,
         PaymentModule,

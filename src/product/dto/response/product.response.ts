@@ -4,6 +4,7 @@ import { z } from "zod";
 
 // 定义一个 discount 对象的 schema，包含 amount 和 percentage
 export const ProductResponseSchema = z.object({
+    brandId: z.uuid().nullable().optional(),
     id: z.uuid().describe("Product ID"),
     title: z.string().describe("Title"),
     description: z.string().describe("Description"),

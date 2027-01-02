@@ -38,6 +38,9 @@ model CrudSample {
 }
 
 model Product {
+  brandId String?
+  brand   Brand?  @relation(fields: [brandId], references: [id], onDelete: SetNull)
+
   id          String      @id @default(uuid())
   title       String      @db.VarChar(255)
   description String      @db.VarChar(255)
@@ -55,6 +58,8 @@ model Product {
   discount    Json?       @default("{}")
   orderItems  OrderItem[]
   stock       Int         @default(0)
+
+  @@index([brandId])
 }
 
 enum OrderStatus {
@@ -298,4 +303,16 @@ model AfterSaleEvidence {
   createdAt    DateTime  @default(now())
 
   @@index([afterSaleId])
+}
+
+model Brand {
+  id        String    @id @default(uuid())
+  name      String    @unique
+  nameEn    String?
+  logoUrl   String?
+  sort      Int       @default(0)
+  enabled   Boolean   @default(true)
+  products  Product[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 }

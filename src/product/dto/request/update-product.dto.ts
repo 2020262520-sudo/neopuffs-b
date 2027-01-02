@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createZodDto } from "nestjs-zod";
 
 const UpdateProductSchema = z.object({
+    brandId: z.uuid().nullable().optional(),
     title: z.string().min(2).max(255).optional(), // 使 title 可选
     description: z.string().min(2).max(255).default("未填写描述").optional(),
     type: z.string().min(2).max(255).default("未填写类型").optional(),

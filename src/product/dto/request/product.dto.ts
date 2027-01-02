@@ -2,6 +2,7 @@ import { createZodDto } from "nestjs-zod";
 import { z } from "zod";
 
 const CreateProductSchema = z.object({
+    brandId: z.uuid().nullable().optional(),
     title: z.string().min(2).max(255),
     description: z.string().min(2).max(255).default("未填写描述"),
     type: z.string().min(2).max(255).default("未填写类型"),
