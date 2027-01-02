@@ -178,6 +178,7 @@ export class OrderAdminController {
         return queryLogistics(
             order.trackingNo,
             order.receiverPhone,
+            order.shippingCompany,
         );
     }
 

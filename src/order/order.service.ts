@@ -381,8 +381,11 @@ export class OrderService {
             deletedAt: null,
         };
 
-        if (query.status) {
+        if (query.afterSale === "ACTIVE") {
+            where.afterSalePending = true;
+        } else if (query.status) {
             where.status = query.status;
+            where.afterSalePending = false;
         }
 
         const result = await this.queryOrders(where, query);
@@ -402,7 +405,7 @@ export class OrderService {
     // 用户查询订单数量
     async getOrderCount(userId: string): Promise<OrderCountResponseDto> {
         const result = await this.prisma.order.groupBy({
-            by: ["status"],
+            by: ["status", "afterSalePending"],
 
             where: {
                 userId,
@@ -416,6 +419,7 @@ export class OrderService {
 
         const count: OrderCountResponseDto = {
             unpaid: 0,
+            afterSale: 0,
             tobeverified: 0,
             pending: 0,
             shipping: 0,
@@ -424,6 +428,11 @@ export class OrderService {
         };
 
         for (const item of result) {
+            if (item.afterSalePending) {
+                count.afterSale += item._count._all;
+                continue;
+            }
+
             switch (item.status) {
                 case OrderStatus.UNPAID:
                     count.unpaid = item._count._all;

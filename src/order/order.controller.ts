@@ -471,6 +471,7 @@ export class OrderController {
         return queryLogistics(
             order.trackingNo,
             order.receiverPhone,
+            order.shippingCompany,
         );
     }
 

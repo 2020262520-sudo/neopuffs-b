@@ -215,7 +215,9 @@ async function requestLogistics(
             mark: "trajectory",
             content: {
                 express_no: trackingNo,
-                mobile_last4: mobileLast4,
+                ...(mobileLast4
+                    ? { mobile_last4: mobileLast4 }
+                    : {}),
             },
         }),
         signal: AbortSignal.timeout(10000),
@@ -277,20 +279,85 @@ async function requestLogistics(
     };
 }
 
+// 优先使用订单快递公司，其次识别运单号
+function detectCarrier(
+    trackingNo: string,
+    shippingCompany?: string | null,
+): "SF" | "ZTO" | "OTHER" {
+    const company = (shippingCompany || "")
+        .trim()
+        .toUpperCase();
+
+    const no = trackingNo.toUpperCase();
+
+    if (
+        company.includes("顺丰") ||
+        company.includes("SFEXPRESS") ||
+        company === "SF"
+    ) {
+        return "SF";
+    }
+
+    if (
+        company.includes("中通") ||
+        company.includes("ZTO")
+    ) {
+        return "ZTO";
+    }
+
+    if (/^SF\d+$/.test(no)) {
+        return "SF";
+    }
+
+    if (/^ZTO\d+$/.test(no)) {
+        return "ZTO";
+    }
+
+    return "OTHER";
+}
+
+function getMobileLast4(
+    receiverPhone?: string | null,
+): string {
+    const phone = (receiverPhone || "")
+        .replace(/[\s()-]/g, "")
+        .replace(/^(?:\+86|0086)(?=1[3-9]\d{9}$)/, "");
+
+    if (!/^1[3-9]\d{9}$/.test(phone)) {
+        return "";
+    }
+
+    return phone.slice(-4);
+}
+
 export async function queryLogistics(
     trackingNo: string,
-    receiverPhone: string,
+    receiverPhone?: string | null,
+    shippingCompany?: string | null,
 ): Promise<LogisticsResult> {
-    const expressNo = trackingNo.trim();
-    const mobileLast4 = receiverPhone
-        .replace(/\D/g, "")
-        .slice(-4);
+    const expressNo = trackingNo.trim().toUpperCase();
+
+    const carrier = detectCarrier(
+        expressNo,
+        shippingCompany,
+    );
+
+    const mobileLast4 = getMobileLast4(receiverPhone);
+
+    const requiresMobile =
+        carrier === "SF" || carrier === "ZTO";
 
     if (
         !expressNo ||
         expressNo.length > 100 ||
-        !/^\d{4}$/.test(mobileLast4)
+        (requiresMobile && !mobileLast4)
     ) {
+        console.warn("[Logistics] 查询参数不完整", {
+            carrier,
+            requiresMobile,
+            hasMobileLast4: Boolean(mobileLast4),
+        });
+
         return {
             status: "unavailable",
             latest: null,
@@ -301,7 +368,7 @@ export async function queryLogistics(
 
     const cacheKey = createHash("sha256")
         .update(
-            JSON.stringify([expressNo, mobileLast4]),
+            JSON.stringify([carrier, expressNo, mobileLast4]),
         )
         .digest("hex");
 

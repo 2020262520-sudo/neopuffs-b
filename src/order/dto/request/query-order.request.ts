@@ -12,6 +12,7 @@ export const OrderStatusSchema = z.enum([
 
 export const QueryOrderRequestSchema = z.object({
     status: OrderStatusSchema.optional(),
+    afterSale: z.enum(["ACTIVE"]).optional(),
 
     // 管理员搜索
     keyword: z.string().trim().max(100).optional(),

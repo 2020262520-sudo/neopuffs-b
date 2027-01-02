@@ -35,6 +35,7 @@ export const OrderResponseSchema = z.object({
     userId: z.string(),
 
     status: OrderStatusSchema,
+    afterSalePending: z.boolean().optional(),
 
     totalAmount: z.string(),
 
@@ -92,6 +93,7 @@ export const OrderListResponseSchema = z.object({
 
 export const OrderCountResponseSchema = z.object({
     unpaid: z.number(),
+    afterSale: z.number(),
 
     // 新增待核验订单数量
     tobeverified: z.number(),
