@@ -1,3 +1,4 @@
+import { AutoReceiptService } from "./auto-receipt.service";
 import { Module } from "@nestjs/common";
 
 import { PrismaModule } from "@src/prisma/prisma.module";
@@ -15,7 +16,7 @@ import { OrderService } from "./order.service";
 
     controllers: [OrderController, OrderAdminController],
 
-    providers: [OrderService],
+    providers: [AutoReceiptService, OrderService],
 
     exports: [OrderService],
 })

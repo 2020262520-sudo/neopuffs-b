@@ -1,3 +1,4 @@
+import { queryLogistics } from "../logistics/logistics.service";
 import { DispatchOrderRequestDto } from "./dto/request/dispatch-order.request";
 import {
     Controller,
@@ -151,6 +152,32 @@ export class OrderAdminController {
             this.getAdminId(req),
             id,
             dto,
+        );
+    }
+
+
+    @Get(":id/logistics")
+    async logistics(
+        @Req() req: AuthRequest,
+        @Param("id", ParseUUIDPipe) id: string,
+    ) {
+        const order = await this.orderService.getAdminOrderDetail(
+            this.getAdminId(req),
+            id,
+        );
+
+        if (!order.trackingNo || !order.receiverPhone) {
+            return {
+                status: "empty",
+                latest: null,
+                queriedAt: new Date().toISOString(),
+                stale: false,
+            };
+        }
+
+        return queryLogistics(
+            order.trackingNo,
+            order.receiverPhone,
         );
     }
 

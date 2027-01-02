@@ -67,6 +67,10 @@ enum OrderStatus {
 }
 
 model Order {
+  afterSales       AfterSale[]
+  afterSalePending Boolean     @default(false)
+  autoCompleted    Boolean     @default(false)
+
   id      String @id @default(uuid())
   orderNo String @unique
 
@@ -120,6 +124,7 @@ model Order {
   @@index([userId, createdAt])
   @@index([userId, status, createdAt])
   @@index([status, createdAt])
+  @@index([status, shippedAt])
 }
 
 model OrderItem {
@@ -255,4 +260,28 @@ model SiteConfigLog {
   createdAt  DateTime @default(now())
 
   @@index([createdAt])
+}
+
+enum AfterSaleStatus {
+  PENDING
+  PROCESSING
+  RESOLVED
+  REJECTED
+}
+
+model AfterSale {
+  id          String          @id @default(uuid())
+  orderId     String
+  order       Order           @relation(fields: [orderId], references: [id])
+  reason      String
+  description String
+  status      AfterSaleStatus @default(PENDING)
+  reply       String?
+  handledBy   String?
+  handledAt   DateTime?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([orderId, createdAt])
+  @@index([status, createdAt])
 }

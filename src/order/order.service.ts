@@ -504,6 +504,11 @@ export class OrderService {
                     ...where,
 
                     status: expectedStatus,
+                    ...(expectedStatus === OrderStatus.PENDING ||
+                        expectedStatus === OrderStatus.SHIPPING
+                        ? { afterSalePending: false }
+                        : {}),
+
                 },
 
                 data,
@@ -581,6 +586,7 @@ export class OrderService {
                 status: OrderStatus.COMPLETED,
 
                 completedAt: new Date(),
+                autoCompleted: false,
             },
 
             userId,
@@ -720,6 +726,7 @@ export class OrderService {
                     status: OrderStatus.PENDING,
                     deletedAt: null,
                     dispatchSubmittedAt: null,
+                    afterSalePending: false,
                 },
                 data: {
                     dispatchWarehouse: warehouse,
@@ -898,6 +905,7 @@ export class OrderService {
                 id: orderId,
                 userId,
                 deletedAt: null,
+                afterSalePending: false,
                 status: {
                     in: ["CANCELLED", "COMPLETED"],
                 },
