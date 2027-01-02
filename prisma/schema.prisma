@@ -252,6 +252,24 @@ model UserAddress {
 }
 
 model SiteConfig {
+  themeMode        String  @default("classic")
+  themePrimary     String  @default("#0B101A")
+  themeAccent      String  @default("#E7C78D")
+  themeBackground  String  @default("#F3F2F2")
+  themeCard        String  @default("#FFFFFF")
+  navBackground    String  @default("#FFFFFF")
+  navActive        String  @default("#0B101A")
+  navText          String  @default("#808080")
+  navActiveText    String  @default("#FFFFFF")
+  navIconSize      Int     @default(24)
+  festivalEnabled  Boolean @default(false)
+  festivalWidth    Int     @default(64)
+  festivalTop      Int     @default(0)
+  festivalOpacity  Int     @default(100)
+  festivalScope    String  @default("home")
+  festivalTitle    String  @default("新年快乐")
+  festivalSubtitle String  @default("新岁启程 · 清新相伴")
+
   id            String   @id @default("default")
   siteName      String   @default("NeoPuffOne")
   noticeEnabled Boolean  @default(true)

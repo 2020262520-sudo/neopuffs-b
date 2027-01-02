@@ -136,3 +136,52 @@ for (const name of [
         group: "展示素材",
     };
 }
+
+
+// FESTIVAL_ASSETS_V1
+
+// 原有品牌及展示素材支持 GIF
+for (const rule of Object.values(ASSETS)) {
+    rule.animated = true;
+}
+
+// 节日装饰素材
+for (const [key, label] of [
+    ["festivalLeft", "左侧动态灯笼"],
+    ["festivalRight", "右侧动态灯笼"],
+    ["festivalHero", "节日首页吉祥物"],
+    ["festivalPersonal", "节日个人中心吉祥物"],
+    ["festivalLogin", "节日登录页吉祥物"],
+    ["festivalBanner", "节日动态横幅"],
+    ["festivalWelcome", "节日欢迎动画素材"],
+]) {
+    ASSETS[key] = {
+        label,
+        fallback: "",
+        width: 512,
+        height: 512,
+        maxKB: 5120,
+        group: "节日动态素材",
+        animated: true,
+    };
+}
+
+// 底部导航默认及选中状态
+for (const [key, label] of [
+    ["shop", "商品"],
+    ["cart", "购物车"],
+    ["orders", "订单"],
+    ["personal", "个人中心"],
+]) {
+    for (const active of [false, true]) {
+        ASSETS[`nav_${key}${active ? "_active" : ""}`] = {
+            label: `${label} · ${active ? "选中" : "默认"}图标`,
+            fallback: "",
+            width: 128,
+            height: 128,
+            maxKB: 1024,
+            group: "底部导航装修",
+            animated: true,
+        };
+    }
+}

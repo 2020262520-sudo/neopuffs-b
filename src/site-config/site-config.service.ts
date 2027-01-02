@@ -78,6 +78,24 @@ export class SiteConfigService {
             siteName: string;
             noticeEnabled: boolean;
             noticeText: string;
+            themeMode?: string;
+            themePrimary?: string;
+            themeAccent?: string;
+            themeBackground?: string;
+            themeCard?: string;
+            navBackground?: string;
+            navActive?: string;
+            navText?: string;
+            navActiveText?: string;
+            navIconSize?: number;
+            festivalEnabled?: boolean;
+            festivalWidth?: number;
+            festivalTop?: number;
+            festivalOpacity?: number;
+            festivalScope?: string;
+            festivalTitle?: string;
+            festivalSubtitle?: string;
+
         },
     ) {
         await this.assertAdmin(operatorId);
@@ -148,7 +166,7 @@ export class SiteConfigService {
                     throw new Error("GIF动画不能超过100帧");
                 }
 
-                buffer = await image.gif().toBuffer();
+                buffer = file.buffer;
                 width = meta.width;
                 height = meta.pageHeight || meta.height;
                 extension = "gif";

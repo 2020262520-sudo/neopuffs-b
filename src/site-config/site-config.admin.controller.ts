@@ -42,6 +42,24 @@ export class SiteConfigAdminController {
             siteName: z.string().trim().min(1).max(50),
             noticeEnabled: z.boolean(),
             noticeText: z.string().trim().max(200),
+            themeMode: z.enum(["classic", "newyear", "custom"]).optional(),
+            themePrimary: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+            themeAccent: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+            themeBackground: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+            themeCard: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+            navBackground: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+            navActive: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+            navText: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+            navActiveText: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+            navIconSize: z.number().int().min(18).max(40).optional(),
+            festivalEnabled: z.boolean().optional(),
+            festivalWidth: z.number().int().min(24).max(150).optional(),
+            festivalTop: z.number().int().min(0).max(200).optional(),
+            festivalOpacity: z.number().int().min(10).max(100).optional(),
+            festivalScope: z.enum(["home", "all"]).optional(),
+            festivalTitle: z.string().max(40).optional(),
+            festivalSubtitle: z.string().max(80).optional(),
+
         }).safeParse(raw);
 
         if (!result.success) {
