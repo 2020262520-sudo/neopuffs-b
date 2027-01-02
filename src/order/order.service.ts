@@ -704,10 +704,67 @@ export class OrderService {
     ): Promise<OrderResponseDto> {
         await this.assertAdmin(adminId);
 
-        return this.transitionOrder(orderId, OrderStatus.TOBEVERIFIED, {
-            status: OrderStatus.PENDING,
-            paidAt: new Date(),
+        await this.prisma.$transaction(async tx => {
+            const order = await tx.order.findUnique({
+                where: { id: orderId },
+            });
+
+            if (
+                !order ||
+                order.deletedAt ||
+                order.status !== OrderStatus.TOBEVERIFIED ||
+                order.verificationStatus === "REJECTED"
+            ) {
+                throw new BadRequestException(
+                    "订单不可核验，请等待客户重新提交付款凭证",
+                );
+            }
+
+            const result = await tx.order.updateMany({
+                where: {
+                    id: orderId,
+                    status: OrderStatus.TOBEVERIFIED,
+                    verificationVersion: order.verificationVersion,
+                },
+                data: {
+                    status: OrderStatus.PENDING,
+                    paidAt: new Date(),
+                    verificationStatus: "PASSED",
+                    verifiedAt: new Date(),
+                    verifiedBy: adminId,
+                    verificationVersion: { increment: 1 },
+                },
+            });
+
+            if (result.count !== 1) {
+                throw new BadRequestException("订单已变化，请刷新");
+            }
+
+            await tx.paymentVerificationLog.create({
+                data: {
+                    orderId,
+                    action: "PASS",
+                    operatorId: adminId,
+                    paymentProofUrl: order.paymentProofUrl,
+                    transactionNo: order.transactionNo,
+                },
+            });
+
+            await tx.notification.create({
+                data: {
+                    title: "订单付款核验通过",
+                    content: `订单 ${order.orderNo} 已完成付款核验，请等待发货。`,
+                    level: "NORMAL",
+                    orderId,
+                    createdBy: adminId,
+                    recipients: {
+                        create: { userId: order.userId },
+                    },
+                },
+            });
         });
+
+        return this.getAdminOrderDetail(adminId, orderId);
     }
     // ======================================
     // 管理员发货

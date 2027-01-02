@@ -19,6 +19,8 @@ enum Role {
 
 // Test model user for login, must delete this model before start developing.
 model User {
+  notificationRecipients NotificationRecipient[]
+
   addresses UserAddress[]
   id        String        @id @default(uuid())
   username  String        @unique
@@ -72,6 +74,15 @@ enum OrderStatus {
 }
 
 model Order {
+  verificationStatus   VerificationStatus       @default(NONE)
+  verificationReason   String?
+  verificationGuideUrl String?
+  verificationVersion  Int                      @default(0)
+  verifiedAt           DateTime?
+  verifiedBy           String?
+  verificationLogs     PaymentVerificationLog[]
+  notifications        Notification[]
+
   afterSales       AfterSale[]
   afterSalePending Boolean     @default(false)
   autoCompleted    Boolean     @default(false)
@@ -126,6 +137,7 @@ model Order {
   transactionNo      String?
   paymentSubmittedAt DateTime?
 
+  @@index([verificationStatus, createdAt])
   @@index([userId, createdAt])
   @@index([userId, status, createdAt])
   @@index([status, createdAt])
@@ -315,4 +327,93 @@ model Brand {
   products  Product[]
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
+}
+
+enum VerificationStatus {
+  NONE
+  PENDING
+  PASSED
+  REJECTED
+  RESUBMITTED
+}
+
+enum NotificationLevel {
+  NORMAL
+  IMPORTANT
+  URGENT
+}
+
+enum VerificationAction {
+  REJECT
+  RESUBMIT
+  PASS
+}
+
+model Notification {
+  id String @id @default(uuid())
+
+  title   String            @db.VarChar(200)
+  content String
+  level   NotificationLevel @default(NORMAL)
+
+  orderId String?
+  order   Order?  @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  guideImageUrl String?
+  actionType    String?
+
+  createdBy String?
+  createdAt DateTime  @default(now())
+  revokedAt DateTime?
+
+  recipients NotificationRecipient[]
+
+  @@index([createdAt])
+  @@index([orderId])
+}
+
+model NotificationRecipient {
+  id String @id @default(uuid())
+
+  notificationId String
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  readAt         DateTime?
+  acknowledgedAt DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@unique([notificationId, userId])
+  @@index([userId, readAt, createdAt])
+  @@index([userId, acknowledgedAt])
+}
+
+model PaymentVerificationLog {
+  id String @id @default(uuid())
+
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id])
+
+  action     VerificationAction
+  operatorId String
+
+  reason          String?
+  paymentProofUrl String?
+  guideImageUrl   String?
+  transactionNo   String?
+
+  createdAt DateTime @default(now())
+
+  @@index([orderId, createdAt])
+}
+
+model VerificationGuide {
+  id String @id @default("default")
+
+  imageUrl    String?
+  description String?
+  updatedBy   String?
+  updatedAt   DateTime @updatedAt
 }
